@@ -669,7 +669,7 @@
 
     <footer id="floatingFooter" class="app-footer">
       <div class="footer-main">
-        <span>© <span id="footerYear">2026</span> woodydesignart • <span id="appVersionLabel">v1.1.6</span></span>
+        <span>© <span id="footerYear">2026</span> woodydesignart • <span id="appVersionLabel">v1.2.0</span></span>
         <span aria-hidden="true">•</span>
         <div class="footer-backup-block">
           <span class="footer-backup-note">Salva o ripristina tutti i dati</span>
@@ -703,7 +703,7 @@
     </div>
   </div>
 
-  <!-- MODALE DETTAGLIO VENDITA (PERSONALIZZAZIONE / PREZZO / QUANTITÀ) -->
+  <!-- MODALE DETTAGLIO VENDITA (QUANTITÀ / PREZZO / PERSONALIZZAZIONE) -->
   <div id="detailModal" class="modal-backdrop" role="dialog" aria-modal="true">
     <div class="modal">
       <h3 id="detailModalTitle">Dettaglio vendita</h3>
@@ -719,10 +719,11 @@
           </div>
         </div>
 
-        <label for="detailTextInput" class="item-sub" style="display:block; margin-bottom:4px;">Personalizzazione / Dettaglio (va nei rimpiazzi)</label>
-        <input id="detailTextInput" type="text" placeholder="Es. Batman, Frida, Gatto..." style="width: 100%;" />
-
-        <div id="detailChips" class="chips"></div>
+        <div id="detailPersonalizationBlock">
+          <label for="detailTextInput" class="item-sub" style="display:block; margin-bottom:4px;">Personalizzazione (separa più nomi con virgola)</label>
+          <input id="detailTextInput" type="text" placeholder="Es. Batman, Frida, Gatto..." style="width: 100%;" />
+          <div id="detailChips" class="chips"></div>
+        </div>
 
         <div class="row" style="margin-top: 12px;">
           <button type="button" id="cancelDetailModalBtn" class="btn-ghost">Annulla</button>
@@ -732,7 +733,7 @@
     </div>
   </div>
 
-  <!-- MODALE CONFERMA CANCELLAZIONE (SINGOLA E DOPPIA) -->
+  <!-- MODALE CONFERMA CANCELLAZIONE -->
   <div id="confirmModal" class="modal-backdrop confirm-backdrop" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
     <div class="modal">
       <h3 id="confirmTitle">Conferma eliminazione</h3>
@@ -745,7 +746,7 @@
   </div>
 
   <script>
-    const APP_VERSION = "v1.1.6";
+    const APP_VERSION = "v1.2.0";
     const STORAGE_KEY = "mercatini_slide_v3";
     const MAX_SLIDE_INDEX = 4;
 
@@ -805,24 +806,6 @@
       document.getElementById("confirmMessage").textContent = message;
       document.getElementById("confirmAcceptBtn").textContent = confirmLabel;
       document.getElementById("confirmModal").classList.add("open");
-    }
-
-    function openDoubleConfirmModal({ title, firstMessage, secondMessage, confirmLabel = "Elimina", onConfirm }) {
-      openConfirmModal({
-        title,
-        message: `${firstMessage} (Conferma 1 di 2)`,
-        confirmLabel: "Continua",
-        onConfirm: () => {
-          setTimeout(() => {
-            openConfirmModal({
-              title,
-              message: `${secondMessage} (Conferma 2 di 2 - azione definitiva)`,
-              confirmLabel,
-              onConfirm
-            });
-          }, 0);
-        }
-      });
     }
 
     function closeConfirmModal() {
@@ -894,6 +877,57 @@
       } else {
         state.inventory.unshift({
           id: "inv_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+          productName: cleanCategory,
+          detail: cleanDetail,
+          qty: addedQty
+        });
+      }
+    }
+
+    function decrementInventoryOnSale(productName, detail, qtySold) {
+      const cleanCategory = String(productName || "Altro").trim() || "Altro";
+      const cleanDetail = String(detail || "").trim();
+      const soldQty = Math.max(1, parseInt(qtySold, 10) || 1);
+
+      const exactMatch = state.inventory.find(
+        item =>
+          item.productName.toLowerCase() === cleanCategory.toLowerCase() &&
+          (item.detail || "").toLowerCase() === cleanDetail.toLowerCase()
+      );
+
+      if (exactMatch) {
+        exactMatch.qty = Math.max(0, (parseInt(exactMatch.qty, 10) || 0) - soldQty);
+        return;
+      }
+
+      if (cleanDetail) {
+        const fallbackStandard = state.inventory.find(
+          item =>
+            item.productName.toLowerCase() === cleanCategory.toLowerCase() &&
+            !(item.detail || "").trim()
+        );
+        if (fallbackStandard) {
+          fallbackStandard.qty = Math.max(0, (parseInt(fallbackStandard.qty, 10) || 0) - soldQty);
+        }
+      }
+    }
+
+    function addOrIncrementRestock(productName, detail, qtyToAdd) {
+      const cleanCategory = String(productName || "Altro").trim() || "Altro";
+      const cleanDetail = String(detail || "").trim();
+      const addedQty = Math.max(1, parseInt(qtyToAdd, 10) || 1);
+
+      const existingRestock = state.restocks.find(
+        r =>
+          r.productName.toLowerCase() === cleanCategory.toLowerCase() &&
+          (r.detail || "").toLowerCase() === cleanDetail.toLowerCase()
+      );
+
+      if (existingRestock) {
+        existingRestock.qty += addedQty;
+      } else {
+        state.restocks.unshift({
+          id: "r_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
           productName: cleanCategory,
           detail: cleanDetail,
           qty: addedQty
@@ -1142,39 +1176,57 @@
     function recordSale({ eventId, product, price, qty, detail }) {
       const cleanPrice = Math.max(0, Number(price) || 0);
       const cleanQty = Math.max(1, parseInt(qty, 10) || 1);
-      const cleanDetail = (detail || "").trim();
+      const cleanDetail = product.needsDetail ? (detail || "").trim() : "";
 
       const prodRef = state.products.find(p => p.id === product.id);
       if (prodRef) {
         prodRef.price = cleanPrice;
       }
 
-      state.sales.unshift({
-        id: "s_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
-        eventId,
-        timestamp: new Date().toISOString(),
-        productName: product.name,
-        detail: cleanDetail,
-        unitPrice: cleanPrice,
-        qty: cleanQty,
-        total: cleanPrice * cleanQty
-      });
+      const splitDetails = product.needsDetail && cleanDetail
+        ? cleanDetail.split(",").map(part => part.trim()).filter(Boolean)
+        : [];
 
-      const existingRestock = state.restocks.find(
-        r =>
-          r.productName.toLowerCase() === product.name.toLowerCase() &&
-          (r.detail || "").toLowerCase() === cleanDetail.toLowerCase()
-      );
+      if (splitDetails.length > 1) {
+        const baseEach = Math.floor(cleanQty / splitDetails.length);
+        let remainder = cleanQty % splitDetails.length;
+        const nowIso = new Date().toISOString();
 
-      if (existingRestock) {
-        existingRestock.qty += cleanQty;
-      } else {
-        state.restocks.unshift({
-          id: "r_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
-          productName: product.name,
-          detail: cleanDetail,
-          qty: cleanQty
+        splitDetails.forEach((singleDetail, idx) => {
+          const itemQty = baseEach + (remainder > 0 ? 1 : 0);
+          if (remainder > 0) remainder--;
+          if (itemQty <= 0) return;
+
+          state.sales.unshift({
+            id: "s_" + Date.now() + "_" + idx + "_" + Math.random().toString(36).slice(2, 6),
+            eventId,
+            timestamp: nowIso,
+            productName: product.name,
+            detail: singleDetail,
+            unitPrice: cleanPrice,
+            qty: itemQty,
+            total: cleanPrice * itemQty
+          });
+
+          addOrIncrementRestock(product.name, singleDetail, itemQty);
+          decrementInventoryOnSale(product.name, singleDetail, itemQty);
         });
+      } else {
+        const singleDetail = splitDetails.length === 1 ? splitDetails[0] : "";
+
+        state.sales.unshift({
+          id: "s_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+          eventId,
+          timestamp: new Date().toISOString(),
+          productName: product.name,
+          detail: singleDetail,
+          unitPrice: cleanPrice,
+          qty: cleanQty,
+          total: cleanPrice * cleanQty
+        });
+
+        addOrIncrementRestock(product.name, singleDetail, cleanQty);
+        decrementInventoryOnSale(product.name, singleDetail, cleanQty);
       }
 
       saveState();
@@ -1183,15 +1235,18 @@
 
     function handlePosProductClick(product) {
       if (!activePosEventId) return;
-      if (product.needsDetail) {
-        pendingSaleProduct = product;
-        document.getElementById("detailModalTitle").textContent = product.name;
-        document.getElementById("detailPriceInput").value = Number(product.price).toFixed(2);
-        document.getElementById("detailQtyInput").value = 1;
-        document.getElementById("detailTextInput").value = "";
+      pendingSaleProduct = product;
+      document.getElementById("detailModalTitle").textContent = product.name;
+      document.getElementById("detailPriceInput").value = Number(product.price).toFixed(2);
+      document.getElementById("detailQtyInput").value = 1;
+      document.getElementById("detailTextInput").value = "";
 
-        const chips = document.getElementById("detailChips");
-        chips.innerHTML = "";
+      const personalizationBlock = document.getElementById("detailPersonalizationBlock");
+      const chips = document.getElementById("detailChips");
+      chips.innerHTML = "";
+
+      if (product.needsDetail) {
+        personalizationBlock.style.display = "block";
         const previousDetails = [...new Set(
           state.sales
             .filter(s => s.productName.toLowerCase() === product.name.toLowerCase() && s.detail)
@@ -1204,7 +1259,8 @@
           btn.className = "chip";
           btn.textContent = d;
           btn.onclick = () => {
-            document.getElementById("detailTextInput").value = d;
+            const currentVal = document.getElementById("detailTextInput").value.trim();
+            document.getElementById("detailTextInput").value = currentVal ? `${currentVal}, ${d}` : d;
           };
           chips.appendChild(btn);
         });
@@ -1212,7 +1268,9 @@
         document.getElementById("detailModal").classList.add("open");
         document.getElementById("detailTextInput").focus();
       } else {
-        recordSale({ eventId: activePosEventId, product, price: product.price, qty: 1, detail: "" });
+        personalizationBlock.style.display = "none";
+        document.getElementById("detailModal").classList.add("open");
+        document.getElementById("detailQtyInput").focus();
       }
     }
 
@@ -1579,11 +1637,10 @@
 
           row.querySelector('[data-action="delete"]').onclick = () => {
             const label = hasDetail ? `${item.detail} (${group.categoryName})` : `${group.categoryName} (standard)`;
-            openDoubleConfirmModal({
+            openConfirmModal({
               title: "Elimina dall'inventario",
-              firstMessage: `Vuoi eliminare "${label}" (quantità: ${safeQty}) dall'inventario?`,
-              secondMessage: `Stai per cancellare definitivamente "${label}" dall'inventario.`,
-              confirmLabel: "Elimina per sempre",
+              message: `Vuoi eliminare "${label}" (quantità: ${safeQty}) dall'inventario?`,
+              confirmLabel: "Elimina",
               onConfirm: () => {
                 state.inventory = state.inventory.filter(inv => inv.id !== item.id);
                 saveState();
@@ -1628,7 +1685,7 @@
             <div class="item-title">${escapeHtml(prod.name)}</div>
             <div class="row" style="width: 100%; justify-content: space-between; margin-top: 8px;">
               <span class="price-tag">${formatEuro(prod.price)}</span>
-              <span class="item-sub">${prod.needsDetail ? "+ dettaglio" : "rapido"}</span>
+              <span class="item-sub">${prod.needsDetail ? "+ dettaglio" : "+ quantità"}</span>
             </div>
           `;
           btn.onclick = () => handlePosProductClick(prod);
