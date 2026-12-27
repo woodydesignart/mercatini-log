@@ -1,3 +1,12 @@
+Ho aggiornato l'app alla **v1.3.0** applicando le tre modifiche richieste, mantenendo intatte la navigazione a slide, il catalogo, i rimpiazzi, l'inventario e i backup JSON.
+
+### Riepilogo delle modifiche (v1.3.0)
+
+1. **Vendite suddivise per giorno nei mercatini multi-giorno**: ogni vendita registra anche `saleDate` (ricavata dalla data attiva della cassa, con selettore **Giorno vendita** nella modale cassa così puoi anche registrare o rivedere giornate diverse di uno stesso mercatino). Nei dettagli del mercatino e nella scheda *Ricavi* le vendite risultano raggruppate per giorno.
+2. **Mercatino gratuito o a pagamento + lordo e netto**: nel form *Nuovo Mercatino* puoi scegliere se l'evento è **Gratuito** o **A pagamento** e indicare il **costo evento (€)**. Nella cassa, nell'elenco mercatini e nella scheda *Ricavi* vedi sia il **Lordo** (incasso vendite) sia il **Netto** (lordo meno il costo del mercatino, con totale netto complessivo).
+3. **Prezzo scontato non sovrascrive il catalogo**: quando modifichi il prezzo in fase di vendita (ad esempio per uno sconto), viene salvato solo su quella vendita e non modifica più `product.price` nel catalogo.
+
+```html
 <!DOCTYPE html>
 <html lang="it">
 <head>
@@ -267,7 +276,7 @@
     .item-price-row { font-size: 0.92rem; margin-top: 1px; }
     .item-sub { font-size: 0.82rem; color: var(--muted); }
 
-    /* Gruppi categoria nei rimpiazzi e nell'inventario */
+    /* Gruppi categoria nei rimpiazzi, nell'inventario e nei giorni mercatino */
     .restock-groups {
       display: flex;
       flex-direction: column;
@@ -344,6 +353,12 @@
 
     .price-tag {
       color: var(--ok);
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .price-neg {
+      color: #ffa8a8;
       font-weight: 700;
       white-space: nowrap;
     }
@@ -454,6 +469,23 @@
       border-radius: 999px;
       background: var(--surface-2);
       color: var(--muted);
+    }
+
+    .day-block {
+      margin-bottom: 12px;
+    }
+
+    .day-block-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: var(--accent);
+      margin-bottom: 6px;
+      padding-bottom: 4px;
+      border-bottom: 1px solid var(--border);
     }
 
     /* Footer flottante a comparsa vicino al fondo pagina */
@@ -573,6 +605,11 @@
             <form id="newEventForm" class="row">
               <input id="eventNameInput" type="text" placeholder="Nome mercatino" required />
               <input id="eventDateInput" type="date" style="max-width: 165px;" required />
+              <select id="eventFeeTypeInput" style="max-width: 155px;">
+                <option value="free">Gratuito</option>
+                <option value="paid">A pagamento</option>
+              </select>
+              <input id="eventFeeAmountInput" type="number" step="0.01" min="0" placeholder="Costo €" style="max-width: 120px; display: none;" />
               <button type="submit" class="btn-primary">+ Crea e apri cassa</button>
             </form>
           </div>
@@ -618,7 +655,7 @@
             <h1>Ricavi & Storico</h1>
             <div class="grand-total-box">
               <div>
-                <div class="item-sub">Totale guadagnato finora</div>
+                <div class="item-sub">Totale netto finora (lordo: <span id="grandGrossValue">0,00 €</span> • costi: <span id="grandCostsValue">0,00 €</span>)</div>
                 <div id="grandTotalMeta" class="item-sub">0 mercatini • 0 pezzi venduti</div>
               </div>
               <div id="grandTotalValue" class="grand-total-amount">0,00 €</div>
@@ -669,7 +706,7 @@
 
     <footer id="floatingFooter" class="app-footer">
       <div class="footer-main">
-        <span>© <span id="footerYear">2026</span> woodydesignart • <span id="appVersionLabel">v1.2.0</span></span>
+        <span>© <span id="footerYear">2026</span> woodydesignart • <span id="appVersionLabel">v1.3.0</span></span>
         <span aria-hidden="true">•</span>
         <div class="footer-backup-block">
           <span class="footer-backup-note">Salva o ripristina tutti i dati</span>
@@ -690,16 +727,21 @@
       <div class="row" style="margin-bottom: 10px;">
         <div style="min-width: 0;">
           <h3 id="posEventTitle" style="margin: 0;">Mercatino</h3>
-          <div id="posEventStats" class="item-sub">Totale: 0,00 € • 0 pz</div>
+          <div id="posEventStats" class="item-sub">Lordo: 0,00 € • Netto: 0,00 € • 0 pz</div>
         </div>
         <button type="button" id="closePosModalBtn" class="btn-ghost" style="flex: 0 0 auto;">Chiudi</button>
+      </div>
+
+      <div class="row" style="margin-bottom: 10px;">
+        <label for="posSaleDateInput" class="item-sub" style="flex: 0 0 auto;">Giorno vendita:</label>
+        <input id="posSaleDateInput" type="date" style="max-width: 175px; min-height: 38px; padding: 6px 10px;" />
       </div>
 
       <input id="posSearch" type="search" placeholder="Cerca pulsante prodotto..." style="width: 100%; margin-bottom: 10px;" />
       <div id="posProductsGrid" class="products-grid" style="margin-bottom: 14px;"></div>
 
-      <h2>Ultime vendite di questo mercatino</h2>
-      <div id="posSalesList" class="list"></div>
+      <h2>Vendite suddivise per giorno</h2>
+      <div id="posSalesList"></div>
     </div>
   </div>
 
@@ -710,7 +752,7 @@
       <form id="detailModalForm">
         <div class="row" style="margin-bottom: 10px;">
           <div style="flex: 1;">
-            <label for="detailPriceInput" class="item-sub" style="display:block; margin-bottom:4px;">Prezzo (€)</label>
+            <label for="detailPriceInput" class="item-sub" style="display:block; margin-bottom:4px;">Prezzo vendita (€, non altera catalogo)</label>
             <input id="detailPriceInput" type="number" step="0.01" min="0" required style="width: 100%;" />
           </div>
           <div style="max-width: 105px;">
@@ -746,7 +788,7 @@
   </div>
 
   <script>
-    const APP_VERSION = "v1.2.0";
+    const APP_VERSION = "v1.3.0";
     const STORAGE_KEY = "mercatini_slide_v3";
     const MAX_SLIDE_INDEX = 4;
 
@@ -829,13 +871,21 @@
       const rawProducts = Array.isArray(rawObj.products) ? rawObj.products : base.products;
       const rawSales = Array.isArray(rawObj.sales) ? rawObj.sales : [];
       const rawInventory = Array.isArray(rawObj.inventory) ? rawObj.inventory : [];
+      const rawEvents = Array.isArray(rawObj.events) ? rawObj.events : [];
       return {
         ...base,
         ...rawObj,
         currentSlide: typeof rawObj.currentSlide === "number" ? Math.max(0, Math.min(MAX_SLIDE_INDEX, rawObj.currentSlide)) : 0,
-        events: Array.isArray(rawObj.events) ? rawObj.events : [],
+        events: rawEvents.map(evt => ({
+          ...evt,
+          isPaid: Boolean(evt.isPaid),
+          feeAmount: evt.isPaid ? Math.max(0, Number(evt.feeAmount) || 0) : 0
+        })),
         products: sortProductsByFrequency(rawProducts, rawSales),
-        sales: rawSales,
+        sales: rawSales.map(s => ({
+          ...s,
+          saleDate: s.saleDate || (s.timestamp ? String(s.timestamp).slice(0, 10) : todayISO())
+        })),
         restocks: Array.isArray(rawObj.restocks) ? rawObj.restocks : [],
         inventory: rawInventory.map(item => ({
           id: item.id || ("inv_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6)),
@@ -1020,6 +1070,15 @@
         .replaceAll('"', "&quot;");
     }
 
+    function getEventTotals(evt) {
+      const evtSales = state.sales.filter(s => s.eventId === evt.id);
+      const gross = evtSales.reduce((acc, s) => acc + s.total, 0);
+      const pcs = evtSales.reduce((acc, s) => acc + s.qty, 0);
+      const fee = evt.isPaid ? Math.max(0, Number(evt.feeAmount) || 0) : 0;
+      const net = gross - fee;
+      return { gross, fee, net, pcs, evtSales };
+    }
+
     // Navigazione slide tramite translate3d e gesti touch (zero sbavature laterali)
     const viewport = document.getElementById("slidesViewport");
     const track = document.getElementById("slidesTrack");
@@ -1116,7 +1175,6 @@
       const width = viewport.clientWidth || window.innerWidth || 1;
       let effectiveDx = dx;
 
-      // Resistenza elastica ai bordi (prima e ultima slide)
       if ((state.currentSlide === 0 && dx > 0) || (state.currentSlide === MAX_SLIDE_INDEX && dx < 0)) {
         effectiveDx = dx * 0.28;
       }
@@ -1168,21 +1226,21 @@
     // Cassa / Vendita su mercatino
     function openPosForEvent(eventId) {
       activePosEventId = eventId;
+      const evt = state.events.find(e => e.id === eventId);
+      const dateInput = document.getElementById("posSaleDateInput");
+      dateInput.value = evt && evt.date ? evt.date : todayISO();
       document.getElementById("posSearch").value = "";
       document.getElementById("posModal").classList.add("open");
       renderPosModal();
     }
 
-    function recordSale({ eventId, product, price, qty, detail }) {
+    function recordSale({ eventId, product, price, qty, detail, saleDate }) {
       const cleanPrice = Math.max(0, Number(price) || 0);
       const cleanQty = Math.max(1, parseInt(qty, 10) || 1);
       const cleanDetail = product.needsDetail ? (detail || "").trim() : "";
+      const cleanDate = saleDate || todayISO();
 
-      const prodRef = state.products.find(p => p.id === product.id);
-      if (prodRef) {
-        prodRef.price = cleanPrice;
-      }
-
+      // Non sovrascrive product.price nel catalogo: lo sconto resta solo su questa vendita
       const splitDetails = product.needsDetail && cleanDetail
         ? cleanDetail.split(",").map(part => part.trim()).filter(Boolean)
         : [];
@@ -1200,6 +1258,7 @@
           state.sales.unshift({
             id: "s_" + Date.now() + "_" + idx + "_" + Math.random().toString(36).slice(2, 6),
             eventId,
+            saleDate: cleanDate,
             timestamp: nowIso,
             productName: product.name,
             detail: singleDetail,
@@ -1217,6 +1276,7 @@
         state.sales.unshift({
           id: "s_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
           eventId,
+          saleDate: cleanDate,
           timestamp: new Date().toISOString(),
           productName: product.name,
           detail: singleDetail,
@@ -1284,19 +1344,19 @@
       }
 
       state.events.forEach(evt => {
-        const evtSales = state.sales.filter(s => s.eventId === evt.id);
-        const total = evtSales.reduce((acc, s) => acc + s.total, 0);
-        const pcs = evtSales.reduce((acc, s) => acc + s.qty, 0);
+        const { gross, fee, net, pcs } = getEventTotals(evt);
+        const feeLabel = evt.isPaid ? `a pagamento (${formatEuro(fee)})` : "gratuito";
+        const netClass = net < 0 ? "price-neg" : "price-tag";
 
         const row = document.createElement("div");
         row.className = "list-item";
         row.innerHTML = `
           <div class="item-main event-main">
             <div class="item-title">${escapeHtml(evt.name)}</div>
-            <div class="item-sub event-meta">${escapeHtml(evt.date || "")} • ${pcs} pezzi</div>
+            <div class="item-sub event-meta">${escapeHtml(evt.date || "")} • ${feeLabel} • ${pcs} pezzi • Lordo ${formatEuro(gross)}</div>
           </div>
           <div class="event-actions">
-            <span class="price-tag">${formatEuro(total)}</span>
+            <span class="${netClass}">Netto ${formatEuro(net)}</span>
             <button type="button" class="btn-primary" data-action="open">Vendite</button>
             <button type="button" class="btn-danger" data-action="delete">Elimina</button>
           </div>
@@ -1384,10 +1444,16 @@
     }
 
     function renderRevenuesSlide() {
-      const totalRevenue = state.sales.reduce((acc, s) => acc + s.total, 0);
+      const totalGross = state.sales.reduce((acc, s) => acc + s.total, 0);
+      const totalCosts = state.events.reduce((acc, evt) => acc + (evt.isPaid ? Math.max(0, Number(evt.feeAmount) || 0) : 0), 0);
+      const totalNet = totalGross - totalCosts;
       const totalPieces = state.sales.reduce((acc, s) => acc + s.qty, 0);
 
-      document.getElementById("grandTotalValue").textContent = formatEuro(totalRevenue);
+      const netEl = document.getElementById("grandTotalValue");
+      netEl.textContent = formatEuro(totalNet);
+      netEl.style.color = totalNet < 0 ? "#ffa8a8" : "var(--ok)";
+      document.getElementById("grandGrossValue").textContent = formatEuro(totalGross);
+      document.getElementById("grandCostsValue").textContent = formatEuro(totalCosts);
       document.getElementById("grandTotalMeta").textContent = `${state.events.length} mercatini • ${totalPieces} pezzi venduti`;
 
       const list = document.getElementById("revenuesList");
@@ -1399,18 +1465,29 @@
       }
 
       state.events.forEach(evt => {
-        const evtSales = state.sales.filter(s => s.eventId === evt.id);
-        const rev = evtSales.reduce((acc, s) => acc + s.total, 0);
-        const pcs = evtSales.reduce((acc, s) => acc + s.qty, 0);
+        const { gross, fee, net, pcs, evtSales } = getEventTotals(evt);
+        const daysMap = new Map();
+        evtSales.forEach(s => {
+          const d = s.saleDate || (s.timestamp ? String(s.timestamp).slice(0, 10) : evt.date || todayISO());
+          daysMap.set(d, (daysMap.get(d) || 0) + s.total);
+        });
+        const daysSummary = [...daysMap.entries()]
+          .sort((a, b) => a[0].localeCompare(b[0]))
+          .map(([d, sum]) => `${d}: ${formatEuro(sum)}`)
+          .join(" • ");
+
+        const feeText = evt.isPaid ? `Costo ${formatEuro(fee)}` : "Gratuito";
+        const netClass = net < 0 ? "price-neg" : "price-tag";
 
         const row = document.createElement("div");
         row.className = "list-item";
         row.innerHTML = `
           <div class="item-main">
             <div class="item-title">${escapeHtml(evt.name)}</div>
-            <div class="item-sub">${escapeHtml(evt.date || "")} • ${pcs} pezzi venduti</div>
+            <div class="item-sub">${feeText} • Lordo ${formatEuro(gross)} • ${pcs} pezzi venduti</div>
+            ${daysSummary ? `<div class="item-sub">Giorni: ${escapeHtml(daysSummary)}</div>` : ""}
           </div>
-          <span class="price-tag">${formatEuro(rev)}</span>
+          <span class="${netClass}">Netto ${formatEuro(net)}</span>
         `;
         list.appendChild(row);
       });
@@ -1661,12 +1738,11 @@
       const evt = state.events.find(e => e.id === activePosEventId);
       if (!evt) return;
 
-      const evtSales = state.sales.filter(s => s.eventId === evt.id);
-      const total = evtSales.reduce((acc, s) => acc + s.total, 0);
-      const pcs = evtSales.reduce((acc, s) => acc + s.qty, 0);
+      const { gross, fee, net, pcs, evtSales } = getEventTotals(evt);
+      const feePart = evt.isPaid ? ` • Costo ${formatEuro(fee)}` : " • Gratuito";
 
       document.getElementById("posEventTitle").textContent = evt.name;
-      document.getElementById("posEventStats").textContent = `Totale: ${formatEuro(total)} • ${pcs} pezzi`;
+      document.getElementById("posEventStats").textContent = `Lordo: ${formatEuro(gross)} • Netto: ${formatEuro(net)}${feePart} • ${pcs} pz`;
 
       const q = (document.getElementById("posSearch").value || "").trim().toLowerCase();
       const sorted = sortProductsByFrequency(state.products, state.sales);
@@ -1693,36 +1769,60 @@
         });
       }
 
-      const salesList = document.getElementById("posSalesList");
-      salesList.innerHTML = "";
+      const salesContainer = document.getElementById("posSalesList");
+      salesContainer.innerHTML = "";
       if (evtSales.length === 0) {
-        salesList.innerHTML = `<div class="empty">Nessuna vendita ancora registrata in questo mercatino.</div>`;
+        salesContainer.innerHTML = `<div class="empty">Nessuna vendita ancora registrata in questo mercatino.</div>`;
       } else {
+        const byDay = new Map();
         evtSales.forEach(s => {
-          const row = document.createElement("div");
-          row.className = "list-item";
-          const time = new Date(s.timestamp).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" });
-          const detailInfo = s.detail ? ` • <strong>${escapeHtml(s.detail)}</strong>` : "";
-          row.innerHTML = `
-            <div class="item-main">
-              <div class="item-title">${escapeHtml(s.productName)} x${s.qty} — <span class="price-tag">${formatEuro(s.total)}</span></div>
-              <div class="item-sub">${time}${detailInfo}</div>
+          const day = s.saleDate || (s.timestamp ? String(s.timestamp).slice(0, 10) : evt.date || todayISO());
+          if (!byDay.has(day)) byDay.set(day, []);
+          byDay.get(day).push(s);
+        });
+
+        const sortedDays = [...byDay.entries()].sort((a, b) => b[0].localeCompare(a[0]));
+        sortedDays.forEach(([day, daySales]) => {
+          const dayTotal = daySales.reduce((acc, s) => acc + s.total, 0);
+          const dayBlock = document.createElement("div");
+          dayBlock.className = "day-block";
+          dayBlock.innerHTML = `
+            <div class="day-block-header">
+              <span>${escapeHtml(day)}</span>
+              <span class="price-tag">${formatEuro(dayTotal)}</span>
             </div>
-            <button type="button" class="btn-danger">Elimina</button>
+            <div class="list"></div>
           `;
-          row.querySelector("button").onclick = () => {
-            openConfirmModal({
-              title: "Elimina vendita",
-              message: `Vuoi eliminare la vendita di "${s.productName}" (x${s.qty}, ${formatEuro(s.total)})?`,
-              confirmLabel: "Elimina vendita",
-              onConfirm: () => {
-                state.sales = state.sales.filter(item => item.id !== s.id);
-                saveState();
-                renderAll();
-              }
-            });
-          };
-          salesList.appendChild(row);
+          const dayList = dayBlock.querySelector(".list");
+
+          daySales.forEach(s => {
+            const row = document.createElement("div");
+            row.className = "list-item";
+            const time = new Date(s.timestamp).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" });
+            const detailInfo = s.detail ? ` • <strong>${escapeHtml(s.detail)}</strong>` : "";
+            row.innerHTML = `
+              <div class="item-main">
+                <div class="item-title">${escapeHtml(s.productName)} x${s.qty} — <span class="price-tag">${formatEuro(s.total)}</span></div>
+                <div class="item-sub">${time}${detailInfo}</div>
+              </div>
+              <button type="button" class="btn-danger">Elimina</button>
+            `;
+            row.querySelector("button").onclick = () => {
+              openConfirmModal({
+                title: "Elimina vendita",
+                message: `Vuoi eliminare la vendita di "${s.productName}" (x${s.qty}, ${formatEuro(s.total)})?`,
+                confirmLabel: "Elimina vendita",
+                onConfirm: () => {
+                  state.sales = state.sales.filter(item => item.id !== s.id);
+                  saveState();
+                  renderAll();
+                }
+              });
+            };
+            dayList.appendChild(row);
+          });
+
+          salesContainer.appendChild(dayBlock);
         });
       }
     }
@@ -1750,6 +1850,15 @@
       importDataFromFile(file);
     };
 
+    // Toggle costo evento nel form nuovo mercatino
+    const feeTypeSelect = document.getElementById("eventFeeTypeInput");
+    const feeAmountInput = document.getElementById("eventFeeAmountInput");
+    feeTypeSelect.onchange = () => {
+      const isPaid = feeTypeSelect.value === "paid";
+      feeAmountInput.style.display = isPaid ? "block" : "none";
+      if (!isPaid) feeAmountInput.value = "";
+    };
+
     // Form nuovo mercatino
     document.getElementById("eventDateInput").value = todayISO();
     document.getElementById("newEventForm").onsubmit = (e) => {
@@ -1759,14 +1868,22 @@
       const name = nameInput.value.trim();
       if (!name) return;
 
+      const isPaid = feeTypeSelect.value === "paid";
+      const feeAmount = isPaid ? Math.max(0, parseFloat(feeAmountInput.value) || 0) : 0;
+
       const newEvt = {
         id: "evt_" + Date.now(),
         name,
-        date: dateInput.value || todayISO()
+        date: dateInput.value || todayISO(),
+        isPaid,
+        feeAmount
       };
       state.events.unshift(newEvt);
       nameInput.value = "";
       dateInput.value = todayISO();
+      feeTypeSelect.value = "free";
+      feeAmountInput.value = "";
+      feeAmountInput.style.display = "none";
       saveState();
       renderAll();
       openPosForEvent(newEvt.id);
@@ -1834,13 +1951,15 @@
       const price = parseFloat(document.getElementById("detailPriceInput").value);
       const qty = parseInt(document.getElementById("detailQtyInput").value, 10);
       const detail = document.getElementById("detailTextInput").value.trim();
+      const saleDate = document.getElementById("posSaleDateInput").value || todayISO();
 
       recordSale({
         eventId: activePosEventId,
         product: pendingSaleProduct,
         price,
         qty,
-        detail
+        detail,
+        saleDate
       });
 
       pendingSaleProduct = null;
@@ -1857,3 +1976,5 @@
   </script>
 </body>
 </html>
+
+```
