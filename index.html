@@ -1,10 +1,3 @@
-Ho aggiornato l'app alla **v1.3.0** applicando le tre modifiche richieste, mantenendo intatte la navigazione a slide, il catalogo, i rimpiazzi, l'inventario e i backup JSON.
-
-### Riepilogo delle modifiche (v1.3.0)
-
-1. **Vendite suddivise per giorno nei mercatini multi-giorno**: ogni vendita registra anche `saleDate` (ricavata dalla data attiva della cassa, con selettore **Giorno vendita** nella modale cassa così puoi anche registrare o rivedere giornate diverse di uno stesso mercatino). Nei dettagli del mercatino e nella scheda *Ricavi* le vendite risultano raggruppate per giorno.
-2. **Mercatino gratuito o a pagamento + lordo e netto**: nel form *Nuovo Mercatino* puoi scegliere se l'evento è **Gratuito** o **A pagamento** e indicare il **costo evento (€)**. Nella cassa, nell'elenco mercatini e nella scheda *Ricavi* vedi sia il **Lordo** (incasso vendite) sia il **Netto** (lordo meno il costo del mercatino, con totale netto complessivo).
-3. **Prezzo scontato non sovrascrive il catalogo**: quando modifichi il prezzo in fase di vendita (ad esempio per uno sconto), viene salvato solo su quella vendita e non modifica più `product.price` nel catalogo.
 
 ```html
 <!DOCTYPE html>
