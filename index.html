@@ -1,5 +1,3 @@
-
-```html
 <!DOCTYPE html>
 <html lang="it">
 <head>
@@ -258,9 +256,11 @@
       gap: 8px;
       padding-top: 6px;
       border-top: 1px solid rgba(255, 255, 255, 0.06);
+      flex-wrap: wrap;
     }
 
-    .event-actions .price-tag {
+    .event-actions .price-tag,
+    .event-actions .price-neg {
       margin-right: auto;
       font-size: 0.98rem;
     }
@@ -699,7 +699,7 @@
 
     <footer id="floatingFooter" class="app-footer">
       <div class="footer-main">
-        <span>© <span id="footerYear">2026</span> woodydesignart • <span id="appVersionLabel">v1.3.0</span></span>
+        <span>© <span id="footerYear">2026</span> woodydesignart • <span id="appVersionLabel">v1.3.1</span></span>
         <span aria-hidden="true">•</span>
         <div class="footer-backup-block">
           <span class="footer-backup-note">Salva o ripristina tutti i dati</span>
@@ -712,6 +712,41 @@
       </div>
       <div id="backupStatus" class="footer-status" role="status"></div>
     </footer>
+  </div>
+
+  <!-- MODALE MODIFICA MERCATINO -->
+  <div id="editEventModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="editEventModalTitle">
+    <div class="modal">
+      <h3 id="editEventModalTitle">Modifica mercatino</h3>
+      <form id="editEventForm">
+        <input type="hidden" id="editEventId" />
+        <div style="margin-bottom: 10px;">
+          <label for="editEventNameInput" class="item-sub" style="display:block; margin-bottom:4px;">Nome mercatino</label>
+          <input id="editEventNameInput" type="text" required style="width: 100%;" />
+        </div>
+        <div class="row" style="margin-bottom: 10px;">
+          <div style="flex: 1;">
+            <label for="editEventDateInput" class="item-sub" style="display:block; margin-bottom:4px;">Data iniziale</label>
+            <input id="editEventDateInput" type="date" required style="width: 100%;" />
+          </div>
+          <div style="flex: 1;">
+            <label for="editEventFeeTypeInput" class="item-sub" style="display:block; margin-bottom:4px;">Tipologia</label>
+            <select id="editEventFeeTypeInput" style="width: 100%;">
+              <option value="free">Gratuito</option>
+              <option value="paid">A pagamento</option>
+            </select>
+          </div>
+        </div>
+        <div id="editEventFeeAmountWrap" style="margin-bottom: 12px; display: none;">
+          <label for="editEventFeeAmountInput" class="item-sub" style="display:block; margin-bottom:4px;">Costo evento (€)</label>
+          <input id="editEventFeeAmountInput" type="number" step="0.01" min="0" placeholder="0.00" style="width: 100%;" />
+        </div>
+        <div class="row">
+          <button type="button" id="cancelEditEventBtn" class="btn-ghost">Annulla</button>
+          <button type="submit" class="btn-primary">Salva modifiche</button>
+        </div>
+      </form>
+    </div>
   </div>
 
   <!-- MODALE CASSA / VENDITA SU UN MERCATINO -->
@@ -781,7 +816,7 @@
   </div>
 
   <script>
-    const APP_VERSION = "v1.3.0";
+    const APP_VERSION = "v1.3.1";
     const STORAGE_KEY = "mercatini_slide_v3";
     const MAX_SLIDE_INDEX = 4;
 
@@ -1072,6 +1107,59 @@
       return { gross, fee, net, pcs, evtSales };
     }
 
+    // Modale modifica mercatino
+    const editEventModal = document.getElementById("editEventModal");
+    const editEventFeeTypeInput = document.getElementById("editEventFeeTypeInput");
+    const editEventFeeAmountWrap = document.getElementById("editEventFeeAmountWrap");
+    const editEventFeeAmountInput = document.getElementById("editEventFeeAmountInput");
+
+    function syncEditEventFeeVisibility() {
+      const isPaid = editEventFeeTypeInput.value === "paid";
+      editEventFeeAmountWrap.style.display = isPaid ? "block" : "none";
+      if (!isPaid) editEventFeeAmountInput.value = "";
+    }
+
+    function openEditEventModal(evt) {
+      document.getElementById("editEventId").value = evt.id;
+      document.getElementById("editEventNameInput").value = evt.name || "";
+      document.getElementById("editEventDateInput").value = evt.date || todayISO();
+      editEventFeeTypeInput.value = evt.isPaid ? "paid" : "free";
+      editEventFeeAmountInput.value = evt.isPaid ? Number(evt.feeAmount || 0).toFixed(2) : "";
+      syncEditEventFeeVisibility();
+      editEventModal.classList.add("open");
+      document.getElementById("editEventNameInput").focus();
+    }
+
+    function closeEditEventModal() {
+      editEventModal.classList.remove("open");
+    }
+
+    editEventFeeTypeInput.onchange = syncEditEventFeeVisibility;
+    document.getElementById("cancelEditEventBtn").onclick = closeEditEventModal;
+    editEventModal.onclick = (e) => {
+      if (e.target.id === "editEventModal") closeEditEventModal();
+    };
+    document.getElementById("editEventForm").onsubmit = (e) => {
+      e.preventDefault();
+      const id = document.getElementById("editEventId").value;
+      const name = document.getElementById("editEventNameInput").value.trim();
+      const date = document.getElementById("editEventDateInput").value || todayISO();
+      const isPaid = editEventFeeTypeInput.value === "paid";
+      const feeAmount = isPaid ? Math.max(0, parseFloat(editEventFeeAmountInput.value) || 0) : 0;
+      if (!id || !name) return;
+
+      const target = state.events.find(evt => evt.id === id);
+      if (target) {
+        target.name = name;
+        target.date = date;
+        target.isPaid = isPaid;
+        target.feeAmount = feeAmount;
+        saveState();
+        renderAll();
+      }
+      closeEditEventModal();
+    };
+
     // Navigazione slide tramite translate3d e gesti touch (zero sbavature laterali)
     const viewport = document.getElementById("slidesViewport");
     const track = document.getElementById("slidesTrack");
@@ -1233,7 +1321,6 @@
       const cleanDetail = product.needsDetail ? (detail || "").trim() : "";
       const cleanDate = saleDate || todayISO();
 
-      // Non sovrascrive product.price nel catalogo: lo sconto resta solo su questa vendita
       const splitDetails = product.needsDetail && cleanDetail
         ? cleanDetail.split(",").map(part => part.trim()).filter(Boolean)
         : [];
@@ -1351,10 +1438,12 @@
           <div class="event-actions">
             <span class="${netClass}">Netto ${formatEuro(net)}</span>
             <button type="button" class="btn-primary" data-action="open">Vendite</button>
+            <button type="button" class="btn-ghost" data-action="edit">Modifica</button>
             <button type="button" class="btn-danger" data-action="delete">Elimina</button>
           </div>
         `;
         row.querySelector('[data-action="open"]').onclick = () => openPosForEvent(evt.id);
+        row.querySelector('[data-action="edit"]').onclick = () => openEditEventModal(evt);
         row.querySelector('[data-action="delete"]').onclick = () => {
           openConfirmModal({
             title: "Elimina mercatino",
@@ -1969,5 +2058,3 @@
   </script>
 </body>
 </html>
-
-```
