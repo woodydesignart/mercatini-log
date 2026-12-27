@@ -231,10 +231,12 @@
       border: 1px solid var(--border);
       border-radius: 10px;
       padding: 10px 12px;
+      max-width: 100%;
     }
 
     .item-main {
       min-width: 0;
+      max-width: 100%;
       display: flex;
       flex-direction: column;
       gap: 2px;
@@ -242,10 +244,14 @@
 
     .event-main {
       flex: 1 1 100%;
+      width: 100%;
     }
 
     .event-meta {
-      white-space: nowrap;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+      line-height: 1.38;
     }
 
     .event-actions {
@@ -265,9 +271,9 @@
       font-size: 0.98rem;
     }
 
-    .item-title { font-weight: 700; word-break: break-word; }
+    .item-title { font-weight: 700; word-break: break-word; overflow-wrap: anywhere; }
     .item-price-row { font-size: 0.92rem; margin-top: 1px; }
-    .item-sub { font-size: 0.82rem; color: var(--muted); }
+    .item-sub { font-size: 0.82rem; color: var(--muted); overflow-wrap: anywhere; word-break: break-word; }
 
     /* Gruppi categoria nei rimpiazzi, nell'inventario e nei giorni mercatino */
     .restock-groups {
@@ -378,6 +384,7 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
+      flex-wrap: wrap;
       gap: 12px;
       background: var(--surface-2);
       border: 1px solid rgba(81, 207, 102, 0.35);
@@ -699,7 +706,7 @@
 
     <footer id="floatingFooter" class="app-footer">
       <div class="footer-main">
-        <span>© <span id="footerYear">2026</span> woodydesignart • <span id="appVersionLabel">v1.3.1</span></span>
+        <span>© <span id="footerYear">2026</span> woodydesignart • <span id="appVersionLabel">v1.3.2</span></span>
         <span aria-hidden="true">•</span>
         <div class="footer-backup-block">
           <span class="footer-backup-note">Salva o ripristina tutti i dati</span>
@@ -816,7 +823,7 @@
   </div>
 
   <script>
-    const APP_VERSION = "v1.3.1";
+    const APP_VERSION = "v1.3.2";
     const STORAGE_KEY = "mercatini_slide_v3";
     const MAX_SLIDE_INDEX = 4;
 
@@ -1566,8 +1573,8 @@
         row.innerHTML = `
           <div class="item-main">
             <div class="item-title">${escapeHtml(evt.name)}</div>
-            <div class="item-sub">${feeText} • Lordo ${formatEuro(gross)} • ${pcs} pezzi venduti</div>
-            ${daysSummary ? `<div class="item-sub">Giorni: ${escapeHtml(daysSummary)}</div>` : ""}
+            <div class="item-sub event-meta">${feeText} • Lordo ${formatEuro(gross)} • ${pcs} pezzi venduti</div>
+            ${daysSummary ? `<div class="item-sub event-meta">Giorni: ${escapeHtml(daysSummary)}</div>` : ""}
           </div>
           <span class="${netClass}">Netto ${formatEuro(net)}</span>
         `;
